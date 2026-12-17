@@ -14,27 +14,35 @@ WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "")
 PORT = int(os.environ.get("PORT", 5000))
 USERS_FILE = "users.json"
 
-# ============ قائمة النصائح (أضف المزيد حسب رغبتك) ============
-# يمكنك إضافة مئات النصائح هنا. كل يوم سيتم اختيار واحدة حسب يوم السنة.
-DAILY_TIPS = [
-    "نصيحة اليوم: خذ نفساً عميقاً، وابتسم، ولا تترك أحداً يسرق سلامك الداخلي. 💙",
-    "نصيحة اليوم: النوم المبكر ليس ترفاً، بل علاج. 🌙",
-    "نصيحة اليوم: اشرب الماء قبل أن تشعر بالعطش، وراقب جسدك. 💧",
-    "نصيحة اليوم: لا تقارن يومك السيئ بأفضل أيام الآخرين. 🌿",
-    "نصيحة اليوم: امشِ 10 دقائق في الهواء الطلق، ستشعر بفرق واضح. 🚶",
-    "نصيحة اليوم: تناول طعاماً حقيقياً، وابتعد عن المصنّعات. 🥗",
-    "نصيحة اليوم: خصص 5 دقائق للصمت والتأمل قبل النوم. 🧘",
-    "نصيحة اليوم: قل 'شكراً' لثلاثة أشياء حدثت اليوم. 🙏",
-    "نصيحة اليوم: تجنب السكريات المضافة، فهي تزيد القلق. 🍬",
-    "نصيحة اليوم: تواصل مع شخص تحبه، العلاقات شفاء. 💬",
-    # ... أضف بقية النصائح
+# ============ مكونات توليد النصائح ============
+SUBJECTS = [
+    "النوم المبكر", "شرب الماء", "المشي اليومي", "التنفس العميق",
+    "الابتعاد عن السكريات", "تناول الطعام الصحي", "الامتنان",
+    "الجلوس مع النفس", "الضحك", "الاستماع للقرآن", "الرياضة الخفيفة",
+    "التعرض للشمس", "النوم بدون هاتف", "التوقف عن المقارنة",
+    "التواصل مع الأحباب", "قراءة صفحة واحدة", "الاسترخاء قبل النوم",
+    "تقليل القهوة", "أخذ قسط من الراحة", "التخطيط لليوم التالي",
 ]
 
-def get_today_tip():
-    """اختيار النصيحة حسب يوم السنة (1-366)، مع تدوير إذا نفدت القائمة"""
-    day_of_year = datetime.now().timetuple().tm_yday
-    index = (day_of_year - 1) % len(DAILY_TIPS)
-    return DAILY_TIPS[index]
+ACTIONS = [
+    "حاول أن", "لا تنسَ أن", "اجعل من عادتك أن",
+    "ابدأ يومك بأن", "خصص وقتاً لـ", "قل لنفسك:",
+    "تعلم أن", "ذكّر نفسك أن", "خصص 5 دقائق لـ", "حافظ على",
+]
+
+RESULTS = [
+    "ستشعر بتحسن في مزاجك.", "ستقلق أقل.", "ستنام أفضل.",
+    "سيرتاح عقلك.", "ستزداد طاقتك.", "ستشعر بسلام داخلي.",
+    "ستتحسن صحتك النفسية.", "ستبتعد عن التوتر.", "ستقوى مناعتك.",
+    "ستشعر بالسعادة الحقيقية.",
+]
+
+def generate_tip():
+    """توليد نصيحة جديدة عشوائياً من مكونات مختلفة"""
+    s = random.choice(SUBJECTS)
+    a = random.choice(ACTIONS)
+    r = random.choice(RESULTS)
+    return f"نصيحة اليوم: {a} {s}، {r}"
 
 # ============ حفظ المستخدمين ============
 def load_users():
@@ -75,15 +83,15 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     if query.data == "tip":
-        await query.edit_message_text(get_today_tip())
+        await query.edit_message_text(generate_tip())
     elif query.data == "about":
         await query.edit_message_text("هذا البوت يقدم نصائح يومية للصحة النفسية والجسدية.")
     elif query.data == "restart":
         await query.edit_message_text("مرحباً بك مجدداً! 🌿", reply_markup=main_keyboard())
 
-# ============ الإرسال اليومي ============
+# ============ الإرسال اليومي التلقائي ============
 async def send_daily_tip(context: ContextTypes.DEFAULT_TYPE):
-    tip = get_today_tip()
+    tip = generate_tip()
     for chat_id in list(users):
         try:
             await context.bot.send_message(chat_id=chat_id, text=tip)
@@ -99,7 +107,7 @@ if __name__ == "__main__":
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, send_welcome))
     app.add_handler(CallbackQueryHandler(button_handler))
 
-    # جدولة الإرسال اليومي: الساعة 9 صباحاً بتوقيت دمشق = 6 صباحاً UTC
+    # جدولة الإرسال اليومي: 9 صباحاً بتوقيت دمشق = 6 صباحاً UTC
     app.job_queue.run_daily(
         send_daily_tip,
         time=time(hour=6, minute=0, second=0),
