@@ -83,11 +83,17 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     if query.data == "tip":
-        await query.edit_message_text(generate_tip())
+        await query.message.reply_text(generate_tip(), reply_markup=main_keyboard())
     elif query.data == "about":
-        await query.edit_message_text("هذا البوت يقدم نصائح يومية للصحة النفسية والجسدية.")
+        await query.message.reply_text(
+            "هذا البوت يقدم نصائح يومية للصحة النفسية والجسدية.",
+            reply_markup=main_keyboard(),
+        )
     elif query.data == "restart":
-        await query.edit_message_text("مرحباً بك مجدداً! 🌿", reply_markup=main_keyboard())
+        await query.message.reply_text(
+            "مرحباً بك مجدداً! 🌿",
+            reply_markup=main_keyboard(),
+        )
 
 # ============ الإرسال اليومي التلقائي ============
 async def send_daily_tip(context: ContextTypes.DEFAULT_TYPE):
@@ -107,7 +113,7 @@ if __name__ == "__main__":
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, send_welcome))
     app.add_handler(CallbackQueryHandler(button_handler))
 
-    # جدولة الإرسال اليومي: 9 صباحاً بتوقيت دمشق = 6 صباحاً UTC
+    # جدولة الإرسال اليومي: 6 صباحاً UTC = 9 صباحاً بتوقيت دمشق
     app.job_queue.run_daily(
         send_daily_tip,
         time=time(hour=6, minute=0, second=0),
