@@ -1,7 +1,7 @@
 import json
 import os
-import asyncio
-from datetime import time
+import random
+from datetime import time, datetime
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     ApplicationBuilder, CommandHandler, CallbackQueryHandler,
@@ -10,9 +10,31 @@ from telegram.ext import (
 
 # ============ الإعدادات ============
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9075153673:AAGyoURsS7x-1LaA6mu0P3QRTxHaBjzWFhw")
-WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "")  # سيتم ملؤه لاحقاً بعنوان Render
+WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "")
 PORT = int(os.environ.get("PORT", 5000))
 USERS_FILE = "users.json"
+
+# ============ قائمة النصائح (أضف المزيد حسب رغبتك) ============
+# يمكنك إضافة مئات النصائح هنا. كل يوم سيتم اختيار واحدة حسب يوم السنة.
+DAILY_TIPS = [
+    "نصيحة اليوم: خذ نفساً عميقاً، وابتسم، ولا تترك أحداً يسرق سلامك الداخلي. 💙",
+    "نصيحة اليوم: النوم المبكر ليس ترفاً، بل علاج. 🌙",
+    "نصيحة اليوم: اشرب الماء قبل أن تشعر بالعطش، وراقب جسدك. 💧",
+    "نصيحة اليوم: لا تقارن يومك السيئ بأفضل أيام الآخرين. 🌿",
+    "نصيحة اليوم: امشِ 10 دقائق في الهواء الطلق، ستشعر بفرق واضح. 🚶",
+    "نصيحة اليوم: تناول طعاماً حقيقياً، وابتعد عن المصنّعات. 🥗",
+    "نصيحة اليوم: خصص 5 دقائق للصمت والتأمل قبل النوم. 🧘",
+    "نصيحة اليوم: قل 'شكراً' لثلاثة أشياء حدثت اليوم. 🙏",
+    "نصيحة اليوم: تجنب السكريات المضافة، فهي تزيد القلق. 🍬",
+    "نصيحة اليوم: تواصل مع شخص تحبه، العلاقات شفاء. 💬",
+    # ... أضف بقية النصائح
+]
+
+def get_today_tip():
+    """اختيار النصيحة حسب يوم السنة (1-366)، مع تدوير إذا نفدت القائمة"""
+    day_of_year = datetime.now().timetuple().tm_yday
+    index = (day_of_year - 1) % len(DAILY_TIPS)
+    return DAILY_TIPS[index]
 
 # ============ حفظ المستخدمين ============
 def load_users():
@@ -53,15 +75,15 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     if query.data == "tip":
-        await query.edit_message_text("نصيحة اليوم: خذ نفساً عميقاً، وابتسم، ولا تترك أحداً يسرق سلامك الداخلي. 💙")
+        await query.edit_message_text(get_today_tip())
     elif query.data == "about":
         await query.edit_message_text("هذا البوت يقدم نصائح يومية للصحة النفسية والجسدية.")
     elif query.data == "restart":
         await query.edit_message_text("مرحباً بك مجدداً! 🌿", reply_markup=main_keyboard())
 
-# ============ الإرسال اليومي (اختياري، يعمل فقط عندما تكون الخدمة مستيقظة) ============
+# ============ الإرسال اليومي ============
 async def send_daily_tip(context: ContextTypes.DEFAULT_TYPE):
-    tip = "نصيحة اليوم: اشرب الماء قبل أن تشعر بالعطش. 💧"
+    tip = get_today_tip()
     for chat_id in list(users):
         try:
             await context.bot.send_message(chat_id=chat_id, text=tip)
@@ -69,18 +91,25 @@ async def send_daily_tip(context: ContextTypes.DEFAULT_TYPE):
             users.discard(chat_id)
             save_users(users)
 
-# ============ التشغيل الرئيسي ============
+# ============ التشغيل ============
 if __name__ == "__main__":
     app = ApplicationBuilder().token(BOT_TOKEN).build()
+
     app.add_handler(CommandHandler("start", send_welcome))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, send_welcome))
     app.add_handler(CallbackQueryHandler(button_handler))
 
-    # مهم: استخدام run_webhook بدلاً من run_polling
+    # جدولة الإرسال اليومي: الساعة 9 صباحاً بتوقيت دمشق = 6 صباحاً UTC
+    app.job_queue.run_daily(
+        send_daily_tip,
+        time=time(hour=6, minute=0, second=0),
+        days=(0, 1, 2, 3, 4, 5, 6),
+    )
+
     app.run_webhook(
         listen="0.0.0.0",
         port=PORT,
-        url_path=BOT_TOKEN,          # مسار فريد
+        url_path=BOT_TOKEN,
         webhook_url=f"{WEBHOOK_URL}/{BOT_TOKEN}" if WEBHOOK_URL else None,
         drop_pending_updates=True,
     )
