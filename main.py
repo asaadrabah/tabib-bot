@@ -1,18 +1,21 @@
-import json
 import os
 import random
-from datetime import time, datetime
+from datetime import time
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     ApplicationBuilder, CommandHandler, CallbackQueryHandler,
     MessageHandler, filters, ContextTypes
 )
+from supabase import create_client, Client
 
 # ============ الإعدادات ============
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "9075153673:AAGyoURsS7x-1LaA6mu0P3QRTxHaBjzWFhw")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 WEBHOOK_URL = os.environ.get("WEBHOOK_URL", "")
 PORT = int(os.environ.get("PORT", 5000))
-USERS_FILE = "users.json"
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
+
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 # ============ مكونات توليد النصائح ============
 SUBJECTS = [
@@ -38,29 +41,27 @@ RESULTS = [
 ]
 
 def generate_tip():
-    """توليد نصيحة جديدة عشوائياً من مكونات مختلفة"""
     s = random.choice(SUBJECTS)
     a = random.choice(ACTIONS)
     r = random.choice(RESULTS)
     return f"نصيحة اليوم: {a} {s}، {r}"
 
-# ============ حفظ المستخدمين ============
-def load_users():
-    if not os.path.exists(USERS_FILE):
-        return set()
-    with open(USERS_FILE, "r", encoding="utf-8") as f:
-        return set(json.load(f))
+# ============ حفظ المستخدمين في Supabase ============
+def add_user(chat_id: int):
+    try:
+        supabase.table("subscribers").upsert(
+            {"chat_id": chat_id}, on_conflict="chat_id"
+        ).execute()
+    except Exception as e:
+        print(f"خطأ حفظ المستخدم: {e}")
 
-def save_users(users):
-    with open(USERS_FILE, "w", encoding="utf-8") as f:
-        json.dump(list(users), f)
-
-users = load_users()
-
-def add_user(chat_id):
-    if chat_id not in users:
-        users.add(chat_id)
-        save_users(users)
+def get_all_users():
+    try:
+        res = supabase.table("subscribers").select("chat_id").execute()
+        return [row["chat_id"] for row in res.data]
+    except Exception as e:
+        print(f"خطأ قراءة المستخدمين: {e}")
+        return []
 
 # ============ الأزرار ============
 def main_keyboard():
@@ -98,22 +99,22 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============ الإرسال اليومي التلقائي ============
 async def send_daily_tip(context: ContextTypes.DEFAULT_TYPE):
     tip = generate_tip()
-    for chat_id in list(users):
+    for chat_id in get_all_users():
         try:
             await context.bot.send_message(chat_id=chat_id, text=tip)
         except Exception:
-            users.discard(chat_id)
-            save_users(users)
+            try:
+                supabase.table("subscribers").delete().eq("chat_id", chat_id).execute()
+            except Exception:
+                pass
 
 # ============ التشغيل ============
 if __name__ == "__main__":
     app = ApplicationBuilder().token(BOT_TOKEN).build()
-
     app.add_handler(CommandHandler("start", send_welcome))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, send_welcome))
     app.add_handler(CallbackQueryHandler(button_handler))
 
-    # جدولة الإرسال اليومي: 6 صباحاً UTC = 9 صباحاً بتوقيت دمشق
     app.job_queue.run_daily(
         send_daily_tip,
         time=time(hour=6, minute=0, second=0),
